@@ -1,0 +1,96 @@
+import json
+import os
+from flask import Flask, request, jsonify
+import requests
+import datetime
+
+raise SystemExit("app.py-bak is retired. Use app.py instead.")
+
+app = Flask(__name__)
+
+# Configuration
+ZABBIX_URL = "https://monitoring.leapswitch.com/api_jsonrpc.php"
+ZABBIX_TOKEN = os.getenv("ZABBIX_TOKEN", "")
+ACK_CACHE_FILE = "global_acks.json"
+LOG_FILE = "noc_ack.log"
+
+HEADERS = {
+    "Content-Type": "application/json-rpc",
+    "Authorization": f"Bearer {ZABBIX_TOKEN}"
+}
+
+# Persistent Storage Logic
+if os.path.exists(ACK_CACHE_FILE):
+    with open(ACK_CACHE_FILE, "r") as f:
+        try:
+            global_acks = json.load(f)
+        except:
+            global_acks = {}
+else:
+    global_acks = {}
+
+def save_acks():
+    with open(ACK_CACHE_FILE, "w") as f:
+        json.dump(global_acks, f)
+
+def zbx_call(method, params):
+    payload = {"jsonrpc": "2.0", "method": method, "params": params, "id": 1}
+    try:
+        r = requests.post(ZABBIX_URL, json=payload, headers=HEADERS, timeout=10)
+        return r.json()
+    except Exception as e:
+        return {"error": {"data": str(e)}}
+
+@app.route('/get_acks', methods=['GET'])
+def get_acks():
+    """Returns the global list of ACKs to all connected dashboards."""
+    return jsonify(global_acks)
+
+@app.route('/users', methods=['GET'])
+def get_users():
+    resp = zbx_call("user.get", {"output": ["username", "name", "surname"]})
+    result = resp.get('result', [])
+    user_list = [f"{u.get('name', '')} {u.get('surname', '')}".strip() or u.get('username') for u in result]
+    return jsonify(sorted(list(set(user_list))))
+
+@app.route('/ack', methods=['POST'])
+def acknowledge_alert():
+    data = request.json
+    event_id = str(data.get('eventid'))
+    trigger_id = str(data.get('triggerid'))
+    user_name = data.get('user').split(' ')[0] # Use first name
+    hostname = data.get('hostname')
+
+    ack_msg = f"Acknowledged via NOC Dashboard by: {user_name}"
+
+    # 1. Send to Zabbix
+    resp = zbx_call("event.acknowledge", {
+        "eventids": [event_id],
+        "action": 6,
+        "message": ack_msg
+    })
+
+    # Smart Recovery for expired Event IDs
+    if "error" in resp:
+        prob_resp = zbx_call("problem.get", {"output": ["eventid"], "objectids": [trigger_id], "recent": True, "limit": 1})
+        active_probs = prob_resp.get('result', [])
+        if active_probs:
+            new_id = active_probs[0]['eventid']
+            resp = zbx_call("event.acknowledge", {
+                "eventids": [new_id],
+                "action": 6,
+                "message": f"Acknowledged via NOC Dashboard (Recovered) by: {user_name}"
+            })
+
+    # 2. Update Global JSON Cache if successful
+    if "result" in resp:
+        global_acks[trigger_id] = user_name
+        save_acks()
+        with open(LOG_FILE, "a") as f:
+            f.write(f"{datetime.datetime.now()} | GLOBAL_SUCCESS | {user_name} | {hostname}\n")
+        return jsonify({"result": True})
+    
+    return jsonify({"result": False, "error": resp.get('error', {}).get('data', 'Zabbix Rejected')})
+
+if __name__ == '__main__':
+    app.run(host='0.0.0.0', port=5000)

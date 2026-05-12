@@ -1,0 +1,216 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>CloudPe / CloudJiffy Alert Board</title>
+    <style>
+        body { font-family: 'Segoe UI', Arial, sans-serif; background: #0c0c0c; color: #e0e0e0; margin: 0; padding: 15px; }
+        #resource-alert { display: none; background: #ae1a1a; color: white; padding: 10px; text-align: center; font-weight: bold; border-radius: 8px; margin-bottom: 15px; border: 2px solid #ff4d4d; animation: pulse-red 2s infinite; font-size: 13px; }
+        @keyframes pulse-red { 0% { box-shadow: 0 0 0 0 rgba(174, 26, 26, 0.7); } 70% { box-shadow: 0 0 0 10px rgba(174, 26, 26, 0); } 100% { box-shadow: 0 0 0 0 rgba(174, 26, 26, 0); } }
+        .container { max-width: 1750px; margin: auto; background: #161616; padding: 20px; border-radius: 10px; border: 1px solid #222; box-shadow: 0 10px 40px rgba(0,0,0,0.8); }
+        .header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 15px; }
+        .metric-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-bottom: 20px; }
+        .metric-card { background: #222; padding: 12px; border-radius: 8px; border-top: 4px solid #4fc3f7; text-align: center; }
+        .yotta-card { border-top-color: #ba68c8; }
+        .metric-label { font-size: 10px; color: #888; text-transform: uppercase; }
+        .metric-value { font-size: 24px; font-weight: bold; color: #fff; }
+        .filter-section { background: #222; padding: 12px; border-radius: 8px; margin-bottom: 15px; display: flex; align-items: center; gap: 15px; }
+        .sev-btn { padding: 8px 16px; border-radius: 4px; border: 1px solid #444; background: #111; color: #555; font-size: 11px; font-weight: bold; cursor: pointer; }
+        .sev-btn.active[data-level="5"] { background: #ae1a1a; color: white; }
+        .sev-btn.active[data-level="4"] { background: #d64e11; color: white; }
+        .sev-btn.active[data-level="3"] { background: #e97659; color: white; }
+        .sev-btn.active[data-level="2"] { background: #d1a010; color: black; }
+        .sev-btn.active[data-level="1"] { background: #4fc3f7; color: black; }
+        table { width: 100%; border-collapse: collapse; table-layout: fixed; }
+        th { text-align: left; padding: 12px; color: #666; font-size: 10px; border-bottom: 2px solid #222; }
+        td { padding: 12px; border-bottom: 1px solid #1f1f1f; font-size: 13px; vertical-align: middle; }
+        .row-sev-5 { background: rgba(174, 26, 26, 0.15); border-left: 6px solid #ae1a1a; }
+        .row-sev-4 { background: rgba(214, 78, 17, 0.1); border-left: 6px solid #d64e11; }
+        .ack-btn { background: #fff; color: #000; border: none; padding: 6px 14px; border-radius: 2px; font-weight: bold; font-size: 10px; cursor: pointer; }
+        .ack-badge { color: #00e676; font-weight: bold; font-size: 10px; text-transform: uppercase; border: 1px solid #00e676; padding: 4px 10px; border-radius: 3px; background: rgba(0, 230, 118, 0.1); display: inline-block; }
+        .host-link { color: #4fc3f7; text-decoration: none; font-weight: bold; }
+        .host-link:hover { text-decoration: underline; }
+    </style>
+</head>
+<body>
+
+<div id="resource-alert">⚠️ RESOURCE WARNING: <span id="res-alert-msg"></span></div>
+
+<div class="container">
+    <div class="header">
+        <h2 style="margin:0;">CloudPe / CloudJiffy Alert Board</h2>
+        <div id="status-indicator" style="color:#4caf50; font-weight:bold;">Syncing...</div>
+    </div>
+
+    <div class="metric-grid">
+        <div class="metric-card"><div class="metric-label">LNT IP Usage</div><div class="metric-value" id="val-ip-1">0.00%</div></div>
+        <div class="metric-card"><div class="metric-label">LNT Inbound</div><div class="metric-value" id="val-in-1">0.00Gbps</div></div>
+        <div class="metric-card"><div class="metric-label">LNT Outbound</div><div class="metric-value" id="val-out-1">0.00Gbps</div></div>
+        <div class="metric-card yotta-card"><div class="metric-label">YOTTA IP Usage</div><div class="metric-value" id="val-ip-2">0.00%</div></div>
+        <div class="metric-card yotta-card"><div class="metric-label">YOTTA Inbound</div><div class="metric-value" id="val-in-2">0.00Gbps</div></div>
+        <div class="metric-card yotta-card"><div class="metric-label">YOTTA Outbound</div><div class="metric-value" id="val-out-2">0.00Gbps</div></div>
+    </div>
+
+    <div class="filter-section">
+        <input type="text" id="searchBox" placeholder="Search hosts..." onkeyup="renderTable()" style="background:#111; border:1px solid #444; color:white; padding:10px; width:250px;">
+        <select id="userSelect" style="background:#111; border:1px solid #444; color:#4fc3f7; padding:9px; border-radius:4px; font-weight:bold;">
+            <option value="">Select Technician...</option>
+        </select>
+        <div style="display:flex; gap:8px;">
+            <button class="sev-btn active" data-level="5" onclick="toggleSeverity(this, 5)">DISASTER</button>
+            <button class="sev-btn active" data-level="4" onclick="toggleSeverity(this, 4)">HIGH</button>
+            <button class="sev-btn active" data-level="3" onclick="toggleSeverity(this, 3)">AVERAGE</button>
+            <button class="sev-btn active" data-level="2" onclick="toggleSeverity(this, 2)">WARNING</button>
+            <button class="sev-btn active" data-level="1" onclick="toggleSeverity(this, 1)">INFO</button>
+        </div>
+    </div>
+
+    <table>
+        <thead>
+            <tr>
+                <th style="width: 160px;">Date & Time</th>
+                <th style="width: 90px;">Severity</th>
+                <th style="width: 250px;">Hostname</th>
+                <th style="width: 140px;">Agent IP</th>
+                <th>Problem Description</th>
+                <th style="width: 130px; text-align: center;">Action</th>
+            </tr>
+        </thead>
+        <tbody id="alertBody"></tbody>
+    </table>
+</div>
+
+<script>
+const CONFIG = {
+    url: "",
+    token: "",
+    all_groups: ["202", "175", "179", "235", "195", "187"],
+    metrics: { db1_ip: "42878", db1_in: "42876", db1_out: "42877", db2_ip: "42881", db2_in: "42879", db2_out: "42880" }
+};
+
+let masterData = [];
+let enabledSeverities = [1, 2, 3, 4, 5];
+let globalAcks = {};
+
+async function loadZabbixUsers() {
+    try {
+        const res = await fetch(`http://${window.location.hostname}:5000/users`);
+        const users = await res.json();
+        const select = document.getElementById('userSelect');
+        users.forEach(u => { select.innerHTML += `<option value="${u}">${u}</option>`; });
+    } catch (e) { console.error("Backend offline"); }
+}
+
+async function zbx(method, params) {
+    const res = await fetch(CONFIG.url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json-rpc', 'Authorization': 'Bearer ' + CONFIG.token },
+        body: JSON.stringify({ jsonrpc: "2.0", method, params, id: Date.now() })
+    });
+    const data = await res.json();
+    return data.result || [];
+}
+
+async function acknowledgeEvent(eventid, hostname, triggerid) {
+    const user = document.getElementById('userSelect').value;
+    if (!user) { alert("Select technician first!"); return; }
+    const btn = document.activeElement;
+    btn.innerText = "...";
+    btn.disabled = true;
+
+    try {
+        const res = await fetch(`http://${window.location.hostname}:5000/ack`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ eventid, hostname, user, triggerid })
+        });
+        const data = await res.json();
+        if (data.result) {
+            updateAll(); // Instantly refresh names globally
+        } else {
+            alert("Error: " + data.error);
+            btn.innerText = "ACK"; btn.disabled = false;
+        }
+    } catch (e) { btn.innerText = "ACK"; btn.disabled = false; }
+}
+
+function toggleSeverity(btn, level) {
+    btn.classList.toggle('active');
+    const lvl = parseInt(level);
+    enabledSeverities = enabledSeverities.includes(lvl) ? enabledSeverities.filter(s => s !== lvl) : [...enabledSeverities, lvl];
+    renderTable();
+}
+
+function updateMetricUI(mRes) {
+    mRes.forEach(item => {
+        const val = parseFloat(item.lastvalue) || 0;
+        const id = item.itemid;
+        if (id == CONFIG.metrics.db1_ip) document.getElementById('val-ip-1').innerText = val.toFixed(2) + "%";
+        if (id == CONFIG.metrics.db1_in) document.getElementById('val-in-1').innerText = (val/1e9).toFixed(2) + "Gbps";
+        if (id == CONFIG.metrics.db1_out) document.getElementById('val-out-1').innerText = (val/1e9).toFixed(2) + "Gbps";
+        if (id == CONFIG.metrics.db2_ip) document.getElementById('val-ip-2').innerText = val.toFixed(2) + "%";
+        if (id == CONFIG.metrics.db2_in) document.getElementById('val-in-2').innerText = (val/1e9).toFixed(2) + "Gbps";
+        if (id == CONFIG.metrics.db2_out) document.getElementById('val-out-2').innerText = (val/1e9).toFixed(2) + "Gbps";
+    });
+}
+
+async function updateAll() {
+    try {
+        const [mRes, triggers, serverAcks] = await Promise.all([
+            zbx("item.get", { output: ["lastvalue", "itemid"], itemids: Object.values(CONFIG.metrics) }),
+            zbx("trigger.get", { 
+                groupids: CONFIG.all_groups, only_true: true, expandDescription: true, 
+                selectHosts: ["hostid", "name"], selectInterfaces: ["ip"], 
+                selectAcknowledgements: ["message"], sortfield: "lastchange", sortorder: "DESC", limit: 60 
+            }),
+            fetch(`http://${window.location.hostname}:5000/get_acks`).then(r => r.json())
+        ]);
+
+        updateMetricUI(mRes);
+        globalAcks = serverAcks;
+
+        masterData = triggers.map(t => {
+            let ackUser = globalAcks[t.triggerid] || ""; 
+            if (!ackUser && t.acknowledged === "1" && t.acknowledges?.length > 0) {
+                const dashAck = t.acknowledges.find(a => a.message.includes("by: "));
+                ackUser = dashAck ? dashAck.message.split('by: ')[1].split(' ')[0] : "ACKED";
+            }
+            return {
+                id: t.triggerid, eventid: t.lastEvent?.eventid || t.triggerid,
+                time: parseInt(t.lastchange), sev: parseInt(t.priority),
+                host: t.hosts?.[0]?.name || "N/A", hostid: t.hosts?.[0]?.hostid || "",
+                ip: t.interfaces?.[0]?.ip || "-", desc: t.description,
+                acknowledged: (ackUser) ? "1" : "0", ackUser: ackUser
+            };
+        });
+        renderTable();
+        document.getElementById('status-indicator').innerText = "● LIVE: " + new Date().toLocaleTimeString();
+    } catch (e) { console.error("Sync Error", e); }
+}
+
+function renderTable() {
+    const tbody = document.getElementById('alertBody');
+    const search = document.getElementById('searchBox').value.toLowerCase();
+    tbody.innerHTML = '';
+    const sevNames = ["Info", "Info", "Warning", "Average", "High", "Disaster"];
+
+    masterData.filter(p => enabledSeverities.includes(p.sev) && (p.host.toLowerCase().includes(search) || p.desc.toLowerCase().includes(search))).forEach(p => {
+        const dateStr = new Date(p.time * 1000).toLocaleString([], {month:'short', day:'numeric', hour:'2-digit', minute:'2-digit'});
+        const zbxLink = `https://monitoring.leapswitch.com/zabbix.php?action=latest.view&hostids[]=${p.hostid}`;
+        let action = (p.acknowledged === "1") ? `<span class="ack-badge">${p.ackUser}</span>` : `<button class="ack-btn" onclick="acknowledgeEvent('${p.eventid}', '${p.host}', '${p.id}')">ACK</button>`;
+        
+        tbody.innerHTML += `<tr class="row-sev-${p.sev}">
+            <td style="color:#888; font-family:monospace;">${dateStr}</td>
+            <td style="font-weight:bold;">${sevNames[p.sev]}</td>
+            <td><a href="${zbxLink}" target="_blank" class="host-link">${p.host}</a></td>
+            <td style="color:#00e676; font-family:monospace;">${p.ip}</td>
+            <td>${p.desc}</td>
+            <td style="text-align:center;">${action}</td>
+        </tr>`;
+    });
+}
+
+loadZabbixUsers(); updateAll(); setInterval(updateAll, 30000);
+</script>
+</body>
+</html>
