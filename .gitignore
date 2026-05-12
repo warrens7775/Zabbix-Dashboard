@@ -1,0 +1,8 @@
+.env
+__pycache__/
+*.py[cod]
+*.log
+*-bak
+global_acks.json
+global_acks.json.lock
+.global_acks.*.tmp

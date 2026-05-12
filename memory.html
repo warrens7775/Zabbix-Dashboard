@@ -1,0 +1,440 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Global Resource Analytics</title>
+    <style>
+        :root {
+            --bg: #090c10;
+            --surface: #111820;
+            --surface-2: #151f29;
+            --line: #263340;
+            --text: #d8e0e8;
+            --muted: #7e8b99;
+            --blue: #42b7ff;
+            --green: #3ddc97;
+            --amber: #f4b740;
+            --red: #ff4d5d;
+            --violet: #b58cff;
+        }
+
+        * { box-sizing: border-box; }
+        * { scrollbar-color: #405061 #0c1218; scrollbar-width: thin; }
+        *::-webkit-scrollbar { width: 10px; height: 10px; }
+        *::-webkit-scrollbar-track { background: #0c1218; }
+        *::-webkit-scrollbar-thumb { background: #405061; border-radius: 999px; border: 2px solid #0c1218; }
+        body {
+            font-family: Inter, "Segoe UI", Arial, sans-serif;
+            background: var(--bg);
+            color: var(--text);
+            margin: 0;
+            padding: 0 22px 24px;
+            min-width: 980px;
+        }
+        #global-alert {
+            display: none;
+            background: #42141a;
+            color: #ffd8dd;
+            padding: 10px 18px;
+            margin: 0 -22px 12px;
+            border-bottom: 1px solid rgba(255,77,93,0.55);
+            font-size: 12px;
+            font-weight: 900;
+            text-transform: uppercase;
+            animation: alert-drop 240ms ease-out both;
+        }
+
+        .header-main {
+            max-width: 1840px;
+            margin: 0 auto 18px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 18px;
+            padding: 14px 0 18px;
+            border-bottom: 1px solid var(--line);
+            animation: page-in 320ms ease-out both;
+        }
+        .nav-btn {
+            display: inline-flex;
+            align-items: center;
+            min-height: 32px;
+            background: var(--surface);
+            color: var(--text);
+            border: 1px solid var(--line);
+            padding: 7px 13px;
+            border-radius: 6px;
+            text-decoration: none;
+            font-weight: 900;
+            font-size: 11px;
+            text-transform: uppercase;
+            cursor: pointer;
+            transition: background 180ms ease, border-color 180ms ease, color 180ms ease, transform 180ms ease, box-shadow 180ms ease;
+        }
+        .nav-btn:hover { border-color: var(--blue); color: #fff; background: #142434; transform: translateY(-1px); box-shadow: 0 10px 24px rgba(0,0,0,0.22); }
+
+        .split-container { max-width: 1840px; margin: 0 auto; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; height: calc(100vh - 104px); min-height: 560px; animation: panel-in 360ms ease-out 90ms both; }
+        .dc-pane { background: var(--surface); border-radius: 8px; border: 1px solid var(--line); display: flex; flex-direction: column; overflow: hidden; transition: border-color 180ms ease, box-shadow 180ms ease, transform 180ms ease; }
+        .dc-pane:hover { border-color: rgba(66,183,255,0.34); box-shadow: 0 14px 32px rgba(0,0,0,0.2); transform: translateY(-1px); }
+        .dc-header { background: var(--surface-2); padding: 12px 14px; border-bottom: 1px solid var(--line); box-shadow: inset 4px 0 0 var(--blue); display: flex; justify-content: space-between; align-items: center; font-weight: 900; font-size: 12px; text-transform: uppercase; }
+        .dc-header.dc2 { box-shadow: inset 4px 0 0 var(--violet); }
+
+        .table-wrap { flex-grow: 1; overflow-y: auto; }
+        table { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 12px; }
+        th { position: sticky; top: 0; background: var(--surface-2); color: var(--muted); font-size: 10px; padding: 10px; text-align: left; text-transform: uppercase; border-bottom: 1px solid var(--line); font-weight: 900; }
+        td { padding: 10px; border-bottom: 1px solid rgba(38,51,64,0.72); }
+        tbody tr {
+            animation: row-in 280ms ease-out both;
+            animation-delay: calc(var(--row-index, 0) * 20ms);
+            transition: background 140ms ease, transform 140ms ease;
+        }
+        tbody tr:hover { background: rgba(66,183,255,0.055); transform: translateX(2px); }
+
+        .p-bar-bg { width: 100%; background: #0c1218; height: 7px; border-radius: 999px; margin-top: 6px; border: 1px solid var(--line); overflow: hidden; }
+        .p-bar-fill {
+            height: 100%;
+            border-radius: 999px;
+            transform-origin: left;
+            animation: bar-in 520ms ease-out both;
+            transition: width 0.6s ease-in-out, filter 160ms ease;
+        }
+        tbody tr:hover .p-bar-fill { filter: brightness(1.14); }
+        .bar-low { background: var(--green); }
+        .bar-mid { background: var(--amber); }
+        .bar-high { background: var(--red); }
+        #sync-status {
+            color: var(--green);
+            background: rgba(61,220,151,0.08);
+            border: 1px solid rgba(61,220,151,0.28);
+            border-radius: 999px;
+            padding: 7px 11px;
+            font-size: 11px;
+            font-weight: 900;
+            text-transform: uppercase;
+            animation: live-pulse 2.4s ease-in-out infinite;
+        }
+
+        .cursor-dot,
+        .cursor-ring {
+            position: fixed;
+            top: 0;
+            left: 0;
+            pointer-events: none;
+            z-index: 9999;
+            opacity: 0;
+            transform: translate3d(-50%, -50%, 0);
+            transition: opacity 160ms ease, width 160ms ease, height 160ms ease, border-color 160ms ease, background 160ms ease;
+            will-change: transform;
+        }
+        .cursor-dot {
+            width: 6px;
+            height: 6px;
+            border-radius: 50%;
+            background: #8ed6ff;
+            box-shadow: 0 0 12px rgba(66,183,255,0.5);
+        }
+        .cursor-ring {
+            width: 30px;
+            height: 30px;
+            border-radius: 50%;
+            border: 1px solid rgba(142,214,255,0.48);
+        }
+        .cursor-visible .cursor-dot,
+        .cursor-visible .cursor-ring { opacity: 1; }
+        .cursor-active .cursor-dot { background: var(--green); }
+        .cursor-active .cursor-ring {
+            width: 42px;
+            height: 42px;
+            border-color: rgba(61,220,151,0.55);
+            background: rgba(61,220,151,0.04);
+        }
+
+        @keyframes page-in {
+            from { opacity: 0; transform: translateY(8px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        @keyframes panel-in {
+            from { opacity: 0; transform: translateY(10px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        @keyframes row-in {
+            from { opacity: 0; transform: translateY(6px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        @keyframes bar-in {
+            from { transform: scaleX(0); }
+            to { transform: scaleX(1); }
+        }
+
+        @keyframes live-pulse {
+            0%, 100% { box-shadow: 0 0 0 0 rgba(61,220,151,0); }
+            50% { box-shadow: 0 0 0 4px rgba(61,220,151,0.08); }
+        }
+
+        @keyframes alert-drop {
+            from { opacity: 0; transform: translateY(-8px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+            *, *::before, *::after {
+                animation-duration: 1ms !important;
+                animation-iteration-count: 1 !important;
+                scroll-behavior: auto !important;
+                transition-duration: 1ms !important;
+            }
+            .cursor-dot, .cursor-ring { display: none; }
+        }
+
+        @media (hover: none), (pointer: coarse) {
+            .cursor-dot, .cursor-ring { display: none; }
+        }
+
+        @media (max-width: 1180px) {
+            body { min-width: 0; overflow-x: auto; }
+            .header-main { align-items: flex-start; flex-direction: column; }
+            .split-container { grid-template-columns: 1fr; height: auto; }
+            .dc-pane { min-height: 520px; }
+            table { min-width: 760px; }
+        }
+    </style>
+</head>
+<body>
+
+<div id="global-alert">RESOURCE ALERT: <span id="alert-msg"></span></div>
+
+<div class="header-main">
+    <div>
+        <a href="zabbix.html" class="nav-btn">Alert Board</a>
+        <span style="margin-left: 20px; font-size: 18px; font-weight: 800; color:#f5f8fb;">Global Resource Analytics</span>
+    </div>
+    <div id="sync-status" style="color: #4caf50;">● CONNECTING...</div>
+</div>
+
+<div class="split-container">
+    <div class="dc-pane">
+        <div class="dc-header"><span>IN-WEST3 (LNT)</span><span id="d1-count" style="color:#4fc3f7;">-</span></div>
+        <div class="table-wrap">
+            <table>
+                <thead><tr><th>Hostname</th><th>Agent IP</th><th>CPU Utilization</th><th>Memory Utilization</th></tr></thead>
+                <tbody id="d1-body"></tbody>
+            </table>
+        </div>
+    </div>
+    
+    <div class="dc-pane">
+        <div class="dc-header dc2"><span>IN-WEST2 (YOTTA)</span><span id="d2-count" style="color:#ba68c8;">-</span></div>
+        <div class="table-wrap">
+            <table>
+                <thead><tr><th>Hostname</th><th>Agent IP</th><th>CPU Utilization</th><th>Memory Utilization</th></tr></thead>
+                <tbody id="d2-body"></tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<script>
+const CONFIG = {
+    d1_group: "175", // IN-WEST3
+    d2_group: "202", // IN-WEST2
+    threshold: 80
+};
+const BACKEND = window.location.origin.startsWith('http') ? window.location.origin : 'http://127.0.0.1:5000';
+let apiHadError = false;
+const esc = (value) => String(value ?? '').replace(/[&<>"']/g, char => ({
+    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+}[char]));
+
+async function zbxAPI(method, params) {
+    try {
+        const res = await fetch(`${BACKEND}/zabbix`, { 
+            method: 'POST', 
+            headers: { 'Content-Type': 'application/json' }, 
+            body: JSON.stringify({ method, params }) 
+        });
+        const data = await res.json();
+        if (!res.ok || data.error) {
+            apiHadError = true;
+            document.getElementById('sync-status').innerText = "● API ERROR";
+            document.getElementById('sync-status').style.color = "#ff5252";
+            return { result: [] };
+        }
+        return data;
+    } catch (e) {
+        apiHadError = true;
+        return { result: [] };
+    }
+}
+
+function renderDC(hosts, tableId, countId) {
+    const tbody = document.getElementById(tableId);
+    if (!tbody) return;
+    tbody.innerHTML = '';
+    
+    if (!hosts || hosts.length === 0) {
+        document.getElementById(countId).innerText = "0 NODES";
+        return;
+    }
+
+    document.getElementById(countId).innerText = hosts.length + " NODES";
+    
+    hosts.forEach((h, index) => {
+        tbody.innerHTML += `<tr style="--row-index:${index};">
+            <td style="color:#4fc3f7; width:36%; font-weight:bold;">${esc(h.name)}</td>
+            <td style="color:#3ddc97; font-family:monospace;">${esc(h.ip)}</td>
+            <td>
+                ${h.cpu}% 
+                <div class="p-bar-bg"><div class="p-bar-fill ${getB(h.cpu)}" style="width:${Math.min(h.cpu, 100)}%"></div></div>
+            </td>
+            <td>
+                ${h.mem}% 
+                <div class="p-bar-bg"><div class="p-bar-fill ${getB(h.mem)}" style="width:${Math.min(h.mem, 100)}%"></div></div>
+            </td>
+        </tr>`;
+    });
+}
+
+function updateBanner(count) {
+    const banner = document.getElementById('global-alert');
+    if (count > 0) { 
+        banner.style.display = 'block'; 
+        document.getElementById('alert-msg').innerText = `${count} Nodes crossing ${CONFIG.threshold}% threshold`; 
+    }
+    else { banner.style.display = 'none'; }
+}
+
+function getB(v) { return v >= CONFIG.threshold ? 'bar-high' : v > 60 ? 'bar-mid' : 'bar-low'; }
+
+async function processDC(groupId) {
+    const [itemRes, hostRes] = await Promise.all([
+        zbxAPI("item.get", {
+            groupids: [groupId],
+            output: ["itemid", "name", "lastvalue"],
+            selectHosts: ["hostid", "name"],
+            monitored: true,
+            filter: { name: ["CPU utilization", "Memory utilization"] },
+            sortfield: "name"
+        }),
+        zbxAPI("host.get", {
+            groupids: [groupId],
+            output: ["hostid", "name"],
+            selectInterfaces: ["ip", "type", "main"],
+            monitored_hosts: true
+        })
+    ]);
+
+    if (!itemRes.result || !Array.isArray(itemRes.result)) return [];
+
+    const hosts = new Map();
+    if (hostRes.result && Array.isArray(hostRes.result)) {
+        hostRes.result.forEach(host => {
+            const agent = host.interfaces?.find(i => i.type === "1" && i.main === "1") || host.interfaces?.[0];
+            hosts.set(host.hostid || host.name, {
+                name: host.name,
+                ip: agent?.ip || "-",
+                cpu: 0,
+                mem: 0
+            });
+        });
+    }
+
+    itemRes.result.forEach(item => {
+        const host = item.hosts?.[0];
+        if (!host) return;
+
+        const hostId = host.hostid || host.name;
+        if (!hosts.has(hostId)) hosts.set(hostId, { name: host.name, ip: "-", cpu: 0, mem: 0 });
+
+        const entry = hosts.get(hostId);
+        const itemName = item.name.toLowerCase();
+        const value = parseFloat(item.lastvalue);
+        const rounded = isNaN(value) ? 0 : Math.round(value);
+
+        if (itemName.includes("cpu utilization")) entry.cpu = rounded;
+        if (itemName.includes("memory utilization")) entry.mem = rounded;
+    });
+
+    return [...hosts.values()].sort((a,b) => b.cpu - a.cpu);
+}
+
+async function updateAll() {
+    const status = document.getElementById('sync-status');
+    apiHadError = false;
+    status.innerText = "● SYNCING...";
+    status.style.color = "#ffa726";
+    
+    try {
+        const [d1, d2] = await Promise.all([
+            processDC(CONFIG.d1_group), 
+            processDC(CONFIG.d2_group)
+        ]);
+
+        if (apiHadError) throw new Error("Zabbix API request failed");
+
+        const critCount = [...d1, ...d2].filter(h => h.cpu >= CONFIG.threshold || h.mem >= CONFIG.threshold).length;
+
+        renderDC(d1, 'd1-body', 'd1-count');
+        renderDC(d2, 'd2-body', 'd2-count');
+        updateBanner(critCount);
+
+        if (d1.length === 0 && d2.length === 0) {
+            status.innerText = "● NO DATA";
+            status.style.color = "#ffb74d";
+            return;
+        }
+        
+        status.innerText = "● LIVE: " + new Date().toLocaleTimeString();
+        status.style.color = "#4caf50";
+    } catch (err) {
+        status.innerText = "● OFFLINE";
+        status.style.color = "#ff5252";
+    }
+}
+
+function setupCursorEffect() {
+    const disabled = window.matchMedia('(hover: none), (pointer: coarse), (prefers-reduced-motion: reduce)').matches;
+    if (disabled) return;
+
+    const dot = document.createElement('div');
+    const ring = document.createElement('div');
+    dot.className = 'cursor-dot';
+    ring.className = 'cursor-ring';
+    document.body.append(dot, ring);
+
+    let mouseX = window.innerWidth / 2;
+    let mouseY = window.innerHeight / 2;
+    let ringX = mouseX;
+    let ringY = mouseY;
+
+    function moveRing() {
+        ringX += (mouseX - ringX) * 0.18;
+        ringY += (mouseY - ringY) * 0.18;
+        ring.style.transform = `translate3d(${ringX}px, ${ringY}px, 0) translate(-50%, -50%)`;
+        requestAnimationFrame(moveRing);
+    }
+
+    document.addEventListener('mousemove', event => {
+        mouseX = event.clientX;
+        mouseY = event.clientY;
+        dot.style.transform = `translate3d(${mouseX}px, ${mouseY}px, 0) translate(-50%, -50%)`;
+        document.body.classList.add('cursor-visible');
+    });
+
+    document.addEventListener('mouseleave', () => document.body.classList.remove('cursor-visible'));
+    document.addEventListener('mouseenter', () => document.body.classList.add('cursor-visible'));
+    document.addEventListener('mouseover', event => {
+        document.body.classList.toggle('cursor-active', Boolean(event.target.closest('a, button, input, select, .dc-pane')));
+    });
+
+    moveRing();
+}
+
+setupCursorEffect();
+updateAll();
+setInterval(updateAll, 60000);
+</script>
+</body>
+</html>
